@@ -1094,7 +1094,11 @@ A.watchSheet = () => {
   if(!watchOn()){
     openSheet(`<h3>Apple Watch</h3><p class="lead">Marque a série pelo relógio com um toque. O relógio começa a contagem do descanso e vibra quando terminar. As séries aparecem aqui no celular automaticamente.</p>
       <div class="card" style="background:var(--card2)"><div class="small" style="line-height:1.6">Você vai precisar:<br>• App <b>Atalhos</b> no iPhone (já vem instalado)<br>• Relógio com o iPhone por perto, ou com Wi-Fi/4G<br>• Uns 3 minutos para criar o atalho, uma vez só</div></div>
-      <button class="btn primary" data-a="watchEnable">Ativar Apple Watch</button>`);
+      <button class="btn primary" data-a="watchEnable">Ativar Apple Watch (atalho novo)</button>
+      <div class="card" style="background:var(--card2);margin-top:12px"><b>Já tem o atalho “Série feita”?</b>
+        <div class="small muted" style="margin:6px 0 8px;line-height:1.5">Se o app mudou de endereço ou foi reinstalado, não precisa refazer o atalho. Abra o atalho no app Atalhos, toque no endereço da ação <i>Obter Conteúdo do URL</i>, copie e cole aqui:</div>
+        <label class="field" style="margin:0"><input id="wPaste" placeholder="https://carga-relogio…/s/…" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <button class="btn soft" style="margin-top:8px" data-a="watchLink">Conectar com esse atalho</button></div>`);
     return;
   }
   const s=`${WATCH_API}/s/${w.token}`, u=`${WATCH_API}/u/${w.token}`;
@@ -1114,9 +1118,20 @@ A.watchSheet = () => {
     <div class="card" style="background:var(--card2)"><div class="small muted">Opcional: um segundo atalho “Desfazer série”, só com <b>Obter Conteúdo do URL</b> + <b>Mostrar Notificação</b>, usando este endereço:</div>
       <button class="btn soft sm" style="margin-top:8px" data-a="copyUrl" data-v="${esc(u)}">Copiar endereço de desfazer</button></div>
     <button class="btn soft" data-a="watchTest">Testar conexão</button>
+    <div class="card" style="background:var(--card2);margin-top:12px"><b>Já tem o atalho “Série feita”?</b>
+        <div class="small muted" style="margin:6px 0 8px;line-height:1.5">Se o app mudou de endereço ou foi reinstalado, não precisa refazer o atalho. Abra o atalho no app Atalhos, toque no endereço da ação <i>Obter Conteúdo do URL</i>, copie e cole aqui:</div>
+        <label class="field" style="margin:0"><input id="wPaste" placeholder="https://carga-relogio…/s/…" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <button class="btn soft" style="margin-top:8px" data-a="watchLink">Conectar com esse atalho</button></div>
     <button class="btn danger" style="margin-top:10px" data-a="watchOff">Desativar Apple Watch</button>`);
 };
 A.watchEnable = () => { S.settings.watch={on:true, token:(S.settings.watch&&S.settings.watch.token)||newToken()}; watch.lastSent=""; save(); A.watchSheet(); };
+A.watchLink = async () => {
+  const m=($("#wPaste").value||"").trim().match(/\/[psu]\/([A-Za-z0-9_-]{16,64})\/?\s*$/) || ($("#wPaste").value||"").trim().match(/^([A-Za-z0-9_-]{16,64})$/);
+  if(!m){ toast("Não reconheci o endereço. Cole o endereço inteiro do atalho."); return; }
+  S.settings.watch={on:true, token:m[1]}; watch.lastSent=""; save(); closeSheet();
+  try{ await watchPush(); }catch(e){}
+  toast("Relógio conectado ✓ Pode usar o atalho de sempre");
+};
 A.watchOff = () => { const t=S.settings.watch&&S.settings.watch.token; S.settings.watch={on:false, token:t}; save(); closeSheet(); toast("Apple Watch desativado"); };
 A.copyUrl = d => { const done=()=>toast("Endereço copiado");
   try{ navigator.clipboard.writeText(d.v).then(done,()=>{ const i=$("#wUrl"); i.value=d.v; i.select(); toast("Selecionado: toque e copie"); }); }
