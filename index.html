@@ -354,19 +354,19 @@ async function watchPull(){
 /* séries marcadas no relógio entram no treino do celular */
 function applyMarks(marks){
   const a=S.active; if(!a) return;
-  let changed=false, lastIt=null;
+  let changed=false, lastIt=null, lastJ=0;
   for(const m of [...marks].filter(m=>m.wid===a.id).sort((x,y)=>x.at-y.at)){
     const it=a.items.find(x=>x.id===m.item), s=it&&it.sets[m.j]; if(!s||s.done) continue;
     const p=(lastSets(it.exId)||[])[m.j] || (lastSets(it.exId)||[]).slice(-1)[0] || {};
     if(s.reps===""||s.reps==null) s.reps=num(p.reps)??0; if(s.kg===""||s.kg==null) s.kg=num(p.kg)??0;
     s.reps=num(s.reps); s.kg=num(s.kg);
     s.done=true; s.doneAt=m.at; s.restTaken=a.lastDoneAt && m.at>a.lastDoneAt ? Math.round((m.at-a.lastDoneAt)/1000) : null;
-    if(!a.lastDoneAt || m.at>a.lastDoneAt){ a.lastDoneAt=m.at; lastIt=it; }
+    if(!a.lastDoneAt || m.at>a.lastDoneAt){ a.lastDoneAt=m.at; lastIt=it; lastJ=m.j; }
     changed=true;
   }
   if(!changed) return;
   if(lastIt){ let restNow=true;
-    if(lastIt.ss){ const g=a.items.filter(o=>o.ss===lastIt.ss); restNow = g[g.length-1]===lastIt; }
+    if(lastIt.ss){ const g=a.items.filter(o=>o.ss===lastIt.ss); restNow = !g.some(o=>o!==lastIt && o.sets[lastJ] && !o.sets[lastJ].done); }
     const r=lastIt.rest||S.settings.rest, end=a.lastDoneAt+r*1000;
     if(restNow && end>Date.now()) a.rest={start:a.lastDoneAt, end, total:r, ex:exById(lastIt.exId).name};
   }
@@ -1101,22 +1101,27 @@ A.watchSheet = () => {
         <button class="btn soft" style="margin-top:8px" data-a="watchLink">Conectar com esse atalho</button></div>`);
     return;
   }
-  const s=`${WATCH_API}/s/${w.token}`, u=`${WATCH_API}/u/${w.token}`;
+  const l=`${WATCH_API}/l/${w.token}`, s=`${WATCH_API}/s/${w.token}?x=`;
   const step=(n,t)=>`<div class="row" style="align-items:flex-start;margin:10px 0"><b style="flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:13px">${n}</b><div class="grow small" style="line-height:1.5">${t}</div></div>`;
-  openSheet(`<h3>Apple Watch</h3><p class="lead">Crie este atalho no app <b style="color:var(--text)">Atalhos</b> do iPhone:</p>
-    <label class="field"><span>Endereço do seu atalho “Série feita” (é secreto, não compartilhe)</span><input id="wUrl" readonly value="${esc(s)}"></label>
-    <button class="btn soft" data-a="copyUrl" data-v="${esc(s)}">Copiar endereço</button>
-    ${step(1,"No app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Série feita</b>.")}
-    ${step(2,"Adicione a ação <b>Obter Conteúdo do URL</b> e cole o endereço copiado.")}
-    ${step(3,"Adicione <b>Obter Valor do Dicionário</b>: chave <b>msg</b>. Depois adicione <b>Mostrar Notificação</b> com esse valor.")}
-    ${step(4,"Adicione outro <b>Obter Valor do Dicionário</b>: chave <b>descanso</b>, usando o <i>Conteúdo do URL</i> como dicionário.")}
-    ${step(5,"Adicione <b>Iniciar Timer</b>. Toque no número (ex.: 90), apague, e escolha a variável <b>Valor do Dicionário</b> que vem logo acima (a de <i>descanso</i>). Unidade: <b>segundos</b>. <span style='color:var(--accent)'>Não deixe um número fixo</span>, senão o descanso será sempre o mesmo.")}
-    ${step(6,"Por último, adicione <b>Abrir App</b> e escolha o app <b>Relógio</b> (é nele que fica o timer do iPhone). Assim, depois de <i>Executar</i>, o relógio mostra a contagem regressiva em vez de voltar para a lista de Atalhos.")}
-    ${step(7,"Nos detalhes do atalho (ícone ⓘ), ative <b>Mostrar no Apple Watch</b>.")}
-    ${step(8,"No relógio, edite o mostrador e coloque a complicação <b>Atalhos → Série feita</b>. Pronto: um toque registra a série, começa o descanso e abre o timer.")}
-    <div class="small muted" style="margin:6px 0 12px;line-height:1.5">Dica: toque em “Série feita” depois que o cronômetro do relógio terminar. Se ainda houver um cronômetro rodando, o relógio pode mostrar “Não foi possível executar Iniciar Timer”, mas a série é registrada mesmo assim. As séries marcadas pelo relógio aparecem no celular quando você abrir o Carga.</div>
-    <div class="card" style="background:var(--card2)"><div class="small muted">Opcional: um segundo atalho “Desfazer série”, só com <b>Obter Conteúdo do URL</b> + <b>Mostrar Notificação</b>, usando este endereço:</div>
-      <button class="btn soft sm" style="margin-top:8px" data-a="copyUrl" data-v="${esc(u)}">Copiar endereço de desfazer</button></div>
+  openSheet(`<h3>Apple Watch</h3><p class="lead">No relógio, “Série feita” mostra a lista dos exercícios que ainda têm séries. O próximo sugerido vem no topo (▶), mas você pode tocar em qualquer um, na ordem que fizer na academia.</p>
+    <p class="small muted" style="line-height:1.5">Os dois endereços abaixo são secretos, não compartilhe.</p>
+    <label class="field"><span>Endereço A (lista)</span><input id="wUrl" readonly value="${esc(l)}"></label>
+    <button class="btn soft sm" data-a="copyUrl" data-v="${esc(l)}">Copiar endereço A</button>
+    <label class="field"><span>Endereço B (série)</span><input readonly value="${esc(s)}"></label>
+    <button class="btn soft sm" data-a="copyUrl" data-v="${esc(s)}">Copiar endereço B</button>
+    <div class="h2" style="font-size:16px">Montar o atalho “Série feita”</div>
+    ${step(1,"No app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Série feita</b>. (Se já tem o atalho, abra ele e apague as ações antigas.)")}
+    ${step(2,"<b>Obter Conteúdo do URL</b> → cole o <b>endereço A</b>.")}
+    ${step(3,"<b>Obter Valor do Dicionário</b> → chave <b>lista</b>.")}
+    ${step(4,"<b>Escolher na Lista</b> → deve usar o <i>Valor do Dicionário</i> de cima.")}
+    ${step(5,"<b>Codificar URL</b> → deve usar o <i>Item Escolhido</i>.")}
+    ${step(6,"<b>Obter Conteúdo do URL</b> → cole o <b>endereço B</b> (termina em <b>?x=</b>) e, logo depois dele, sem espaço, insira a variável <b>Texto Codificado em URL</b>.")}
+    ${step(7,"<b>Obter Valor do Dicionário</b> → chave <b>msg</b>. Depois <b>Mostrar Notificação</b> com esse valor.")}
+    ${step(8,"Outro <b>Obter Valor do Dicionário</b> → chave <b>descanso</b>, e no dicionário escolha o <i>Conteúdo do URL</i> do passo 6 (o segundo).")}
+    ${step(9,"<b>Iniciar Timer</b> → no lugar do número, a variável <i>Valor do Dicionário</i> do passo 8. Unidade: <b>segundos</b>.")}
+    ${step(10,"<b>Abrir App</b> → <b>Relógio</b>, para o relógio mostrar a contagem regressiva.")}
+    ${step(11,"Nos detalhes do atalho (ⓘ), ative <b>Mostrar no Apple Watch</b> e coloque a complicação <b>Atalhos → Série feita</b> no mostrador.")}
+    <div class="small muted" style="margin:6px 0 12px;line-height:1.5">No fim da lista há <b>↩ Desfazer última série</b>, para corrigir um toque errado. Se ainda houver um timer rodando, o relógio pode mostrar “Não foi possível executar Iniciar Timer”, mas a série é registrada mesmo assim. As séries marcadas pelo relógio aparecem no celular quando você abrir o Carga.</div>
     <button class="btn soft" data-a="watchTest">Testar conexão</button>
     <div class="card" style="background:var(--card2);margin-top:12px"><b>Já tem o atalho “Série feita”?</b>
         <div class="small muted" style="margin:6px 0 8px;line-height:1.5">Se o app mudou de endereço ou foi reinstalado, não precisa refazer o atalho. Abra o atalho no app Atalhos, toque no endereço da ação <i>Obter Conteúdo do URL</i>, copie e cole aqui:</div>
@@ -1126,7 +1131,7 @@ A.watchSheet = () => {
 };
 A.watchEnable = () => { S.settings.watch={on:true, token:(S.settings.watch&&S.settings.watch.token)||newToken()}; watch.lastSent=""; save(); A.watchSheet(); };
 A.watchLink = async () => {
-  const m=($("#wPaste").value||"").trim().match(/\/[psu]\/([A-Za-z0-9_-]{16,64})\/?\s*$/) || ($("#wPaste").value||"").trim().match(/^([A-Za-z0-9_-]{16,64})$/);
+  const m=($("#wPaste").value||"").trim().match(/\/[psul]\/([A-Za-z0-9_-]{16,64})/) || ($("#wPaste").value||"").trim().match(/^([A-Za-z0-9_-]{16,64})$/);
   if(!m){ toast("Não reconheci o endereço. Cole o endereço inteiro do atalho."); return; }
   S.settings.watch={on:true, token:m[1]}; watch.lastSent=""; save(); closeSheet();
   try{ await watchPush(); }catch(e){}

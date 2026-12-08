@@ -5,6 +5,8 @@
 //   GET  /p/<token>  (celular)  lê séries marcadas pelo relógio        -> {plan, marks}
 //   GET  /s/<token>  (relógio)  "série feita": marca a próxima série   -> {descanso, msg}
 //   GET  /u/<token>  (relógio)  desfaz a última marcação do relógio    -> {descanso, msg}
+//   GET  /l/<token>  (relógio)  lista para escolher o exercício        -> {lista:[rótulos]}
+//   GET  /s/<token>?x=<rótulo>  marca a próxima série do exercício escolhido na lista
 import { DurableObject } from "cloudflare:workers";
 
 const CORS = {
@@ -19,17 +21,18 @@ const json = (obj, status = 200) =>
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const m = new URL(req.url).pathname.match(/^\/([psu])\/([A-Za-z0-9_-]{16,64})\/?$/);
+    const m = new URL(req.url).pathname.match(/^\/([psul])\/([A-Za-z0-9_-]{16,64})\/?$/);
     if (!m) return json({ ok: true, app: "Carga Relógio" });
     const stub = env.SESSION.get(env.SESSION.idFromName(m[2]));
-    return stub.handle(m[1], req.method, req.method === "PUT" ? await req.text() : null);
+    const x = new URL(req.url).searchParams.get("x");
+    return stub.handle(m[1], req.method, req.method === "PUT" ? await req.text() : null, x);
   },
 };
 
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export class Session extends DurableObject {
-  async handle(kind, method, body) {
+  async handle(kind, method, body, pick) {
     let plan = (await this.ctx.storage.get("plan")) || null;
     let marks = (await this.ctx.storage.get("marks")) || [];
 
@@ -44,7 +47,16 @@ export class Session extends DurableObject {
     }
     if (kind === "p") return json({ plan, marks });
 
+    if (kind === "l") {
+      if (!plan) return json({ lista: [NO_PLAN] });
+      const opts = options(plan, marks);
+      return json({ lista: opts.length ? [...opts.map(o => o.label), UNDO] : [DONE, UNDO] });
+    }
     if (!plan) return json({ descanso: 0, msg: "Nenhum treino em andamento. Inicie o treino no celular." });
+
+    const choice = (pick || "").trim();
+    if (choice === UNDO) kind = "u";
+    else if (choice === NO_PLAN || choice === DONE) return json({ descanso: 0, msg: choice });
 
     if (kind === "u") {
       const last = marks.pop();
@@ -55,7 +67,11 @@ export class Session extends DurableObject {
     }
 
     // kind === "s": próxima série pendente, na ordem do treino (supersérie alterna entre os exercícios)
-    const next = nextSet(plan, marks);
+    let next;
+    if (choice) {
+      next = options(plan, marks).find(o => o.label === choice || o.label === "▶ " + choice || o.it.name === choice.replace(/^▶ /, "").replace(/ \(\d+\/\d+\)$/, ""));
+      if (!next) return json({ descanso: 0, msg: "Esse exercício já foi concluído ou saiu do treino. Toque de novo." });
+    } else next = nextSet(plan, marks);
     if (!next) return json({ descanso: 0, msg: "Treino completo! Finalize no celular." });
     const now = Date.now();
     marks.push({ wid: plan.id, item: next.it.id, j: next.j, at: now });
@@ -71,6 +87,28 @@ export class Session extends DurableObject {
       msg: `${head}\n${next.it.name} ${next.j + 1}/${next.it.sets.length} · ${s.reps ?? "-"}×${s.kg ?? 0}kg\n${upNext}`,
     });
   }
+}
+
+const UNDO = "↩ Desfazer última série", NO_PLAN = "Nenhum treino em andamento", DONE = "Treino completo ✓";
+
+// Opções da lista do relógio: um item por exercício com série pendente (a próxima sugerida vem primeiro, com ▶).
+// lastOfBlock aqui = nenhum outro exercício da supersérie ainda tem a mesma série pendente (vale em qualquer ordem).
+function options(plan, marks) {
+  const marked = new Set(marks.map(k => k.item + ":" + k.j));
+  const pending = (it, j) => it.sets[j] && !it.sets[j].done && !marked.has(it.id + ":" + j);
+  const sug = nextSet(plan, marks);
+  const out = [];
+  for (const it of plan.items) {
+    const j = it.sets.findIndex((_, k) => pending(it, k));
+    if (j < 0) continue;
+    const mates = it.ss ? plan.items.filter(o => o !== it && o.ss === it.ss) : [];
+    const lastOfBlock = !mates.some(o => pending(o, j));
+    const isSug = sug && sug.it.id === it.id;
+    const label = `${isSug ? "▶ " : ""}${it.name} (${j + 1}/${it.sets.length})`;
+    const o = { it, j, lastOfBlock, label };
+    isSug ? out.unshift(o) : out.push(o);
+  }
+  return out;
 }
 
 function isDone(plan, itemId, j) {
@@ -93,8 +131,8 @@ function nextSet(plan, marks) {
       for (let k = 0; k < b.items.length; k++) {
         const it = b.items[k];
         if (!pending(it, j)) continue;
-        // último do bloco nesta rodada = nenhum exercício seguinte do bloco ainda tem a série j
-        const lastOfBlock = !b.items.slice(k + 1).some(o => o.sets[j]);
+        // último do bloco nesta rodada = nenhum outro exercício do bloco ainda tem a série j pendente
+        const lastOfBlock = !b.items.some(o => o !== it && pending(o, j));
         return { it, j, lastOfBlock };
       }
     }
