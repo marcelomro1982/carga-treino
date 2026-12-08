@@ -323,7 +323,8 @@ const watchOn = () => !!(S.settings.watch && S.settings.watch.on && S.settings.w
 function newToken(){ const a=new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a,b=>"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b%56]).join(""); }
 function watchPlan(){
   const a=S.active; if(!a) return {active:false};
-  return {id:a.id, name:a.name, items:a.items.map(it=>{ const prev=lastSets(it.exId)||[];
+  let cur=null, curAt=0; for(const it of a.items) for(const s of it.sets) if(s.done && s.doneAt>curAt){ curAt=s.doneAt; cur=it.id; }
+  return {id:a.id, name:a.name, cur, curAt, items:a.items.map(it=>{ const prev=lastSets(it.exId)||[];
     return {id:it.id, name:exById(it.exId).name, ss:it.ss||null, rest:it.rest||S.settings.rest,
       sets:it.sets.map((s,j)=>{ const p=prev[j]||prev[prev.length-1]||{};
         return {reps: num(s.reps) ?? num(p.reps) ?? null, kg: num(s.kg) ?? num(p.kg) ?? 0, done:!!s.done}; })}; })};

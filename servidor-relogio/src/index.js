@@ -74,13 +74,13 @@ export class Session extends DurableObject {
     if (choice) {
       next = options(plan, marks).find(o => o.label === choice || o.label === "▶ " + choice || o.it.name === choice.replace(/^▶ /, "").replace(/ \(\d+\/\d+\)$/, ""));
       if (!next) return json({ descanso: 0, msg: "Esse exercício já foi concluído ou saiu do treino. Toque de novo." });
-    } else next = nextSet(plan, marks);
+    } else next = suggest(plan, marks);
     if (!next) return json({ descanso: 0, msg: "Treino completo! Finalize no celular." });
     const now = Date.now();
     marks.push({ wid: plan.id, item: next.it.id, j: next.j, at: now });
     await this.ctx.storage.put("marks", marks);
     const s = next.it.sets[next.j];
-    const after = nextSet(plan, marks);
+    const after = suggest(plan, marks);
     const rest = next.lastOfBlock ? (next.it.rest || 90) : 15;
     const upNext = after ? `Próxima: ${after.it.name} (${after.j + 1}/${after.it.sets.length})` : "Era a última série!";
     // 1ª linha curta: é o que aparece inteiro no banner do relógio
@@ -99,7 +99,7 @@ const UNDO = "↩ Desfazer última série", NO_PLAN = "Nenhum treino em andament
 function options(plan, marks) {
   const marked = new Set(marks.map(k => k.item + ":" + k.j));
   const pending = (it, j) => it.sets[j] && !it.sets[j].done && !marked.has(it.id + ":" + j);
-  const sug = nextSet(plan, marks);
+  const sug = suggest(plan, marks);
   const out = [];
   for (const it of plan.items) {
     const j = it.sets.findIndex((_, k) => pending(it, k));
@@ -112,6 +112,21 @@ function options(plan, marks) {
     isSug ? out.unshift(o) : out.push(o);
   }
   return out;
+}
+
+// Exercício "atual" = o da série feita mais recente (pelo relógio ou pelo celular).
+// A sugestão é a próxima série pendente do bloco dele (o próprio exercício, ou o parceiro na supersérie);
+// se o bloco acabou, volta para a ordem do treino.
+function suggest(plan, marks) {
+  let cur = plan.cur || null, at = plan.curAt || 0;
+  for (const k of marks) if (k.at >= at) { at = k.at; cur = k.item; }
+  const it = cur && plan.items.find(x => x.id === cur);
+  if (it) {
+    const block = it.ss ? plan.items.filter(o => o.ss === it.ss) : [it];
+    const inBlock = nextSet({ items: block }, marks);
+    if (inBlock) return inBlock;
+  }
+  return nextSet(plan, marks);
 }
 
 function isDone(plan, itemId, j) {
