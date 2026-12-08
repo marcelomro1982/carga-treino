@@ -55,6 +55,9 @@ export class Session extends DurableObject {
     if (!plan) return json({ descanso: 0, msg: "Nenhum treino em andamento. Inicie o treino no celular." });
 
     const choice = (pick || "").trim();
+    // "?x=" veio vazio: o atalho não colou a escolha no endereço. Não marca nada (senão marcaria a série errada).
+    if (kind === "s" && pick !== null && !choice)
+      return json({ descanso: 0, msg: "⚠ O relógio não enviou o exercício escolhido. No atalho, confira a variável no fim do endereço B (?x=)." });
     if (choice === UNDO) kind = "u";
     else if (choice === NO_PLAN || choice === DONE) return json({ descanso: 0, msg: choice });
 
