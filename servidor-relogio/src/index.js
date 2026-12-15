@@ -50,6 +50,10 @@ export class Session extends DurableObject {
     if (kind === "l") {
       if (!plan) return json({ lista: [NO_PLAN] });
       const opts = options(plan, marks);
+      // Exercício já começado e com séries pendentes: a lista tem só ele. Com um item só,
+      // o "Escolher na Lista" do atalho segue sem perguntar. A lista completa volta quando o exercício acaba.
+      const sug = suggest(plan, marks);
+      if (sug && sug.inProgress && opts.length) return json({ lista: [opts[0].label] });
       return json({ lista: opts.length ? [...opts.map(o => o.label), UNDO] : [DONE, UNDO] });
     }
     if (!plan) return json({ descanso: 0, msg: "Nenhum treino em andamento. Inicie o treino no celular." });
@@ -124,7 +128,7 @@ function suggest(plan, marks) {
   if (it) {
     const block = it.ss ? plan.items.filter(o => o.ss === it.ss) : [it];
     const inBlock = nextSet({ items: block }, marks);
-    if (inBlock) return inBlock;
+    if (inBlock) return { ...inBlock, inProgress: true };
   }
   return nextSet(plan, marks);
 }
