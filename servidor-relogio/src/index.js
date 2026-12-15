@@ -37,10 +37,12 @@ export class Session extends DurableObject {
   async handle(kind, method, body, pick) {
     let plan = (await this.ctx.storage.get("plan")) || null;
     let marks = (await this.ctx.storage.get("marks")) || [];
+    // último exercício marcado pelo relógio: fica guardado mesmo depois que o celular incorpora a série
+    let last = (await this.ctx.storage.get("last")) || null;
 
     if (kind === "p" && method === "PUT") {
       let p; try { p = JSON.parse(body); } catch { return json({ ok: false, error: "json" }, 400); }
-      if (p && p.active === false) { await this.ctx.storage.put({ plan: null, marks: [] }); return json({ ok: true, marks: [] }); }
+      if (p && p.active === false) { await this.ctx.storage.put({ plan: null, marks: [], last: null }); return json({ ok: true, marks: [] }); }
       if (!p || !Array.isArray(p.items) || body.length > 200000) return json({ ok: false, error: "plano" }, 400);
       // descarta marcações de outro treino ou que o celular já incorporou
       marks = marks.filter(k => k.wid === p.id && !isDone(p, k.item, k.j));
@@ -48,6 +50,9 @@ export class Session extends DurableObject {
       return json({ ok: true, marks });
     }
     if (kind === "p") return json({ plan, marks });
+
+    // exercício "atual": o mais recente entre o que o celular informou (cur) e o último toque no relógio
+    if (plan && last && last.wid === plan.id && last.at >= (plan.curAt || 0)) plan = { ...plan, cur: last.item, curAt: last.at };
 
     let autoNext = null;
     if (kind === "l" || kind === "a") {
@@ -87,7 +92,7 @@ export class Session extends DurableObject {
     if (!next) return json({ descanso: 0, msg: "Treino completo! Finalize no celular." });
     const now = Date.now();
     marks.push({ wid: plan.id, item: next.it.id, j: next.j, at: now });
-    await this.ctx.storage.put("marks", marks);
+    await this.ctx.storage.put({ marks, last: { wid: plan.id, item: next.it.id, at: now } });
     const s = next.it.sets[next.j];
     const after = suggest(plan, marks);
     const rest = next.lastOfBlock ? (next.it.rest || 90) : 15;
