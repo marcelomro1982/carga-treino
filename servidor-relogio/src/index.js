@@ -7,6 +7,8 @@
 //   GET  /u/<token>  (relógio)  desfaz a última marcação do relógio    -> {descanso, msg}
 //   GET  /l/<token>  (relógio)  lista para escolher o exercício        -> {lista:[rótulos]}
 //   GET  /s/<token>?x=<rótulo>  marca a próxima série do exercício escolhido na lista
+//   GET  /a/<token>  (relógio)  automático: exercício já começado -> marca direto {descanso, msg};
+//                               senão -> {lista:[rótulos]} para escolher (o atalho usa "Se lista tem valor")
 import { DurableObject } from "cloudflare:workers";
 
 const CORS = {
@@ -21,7 +23,7 @@ const json = (obj, status = 200) =>
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const m = new URL(req.url).pathname.match(/^\/([psul])\/([A-Za-z0-9_-]{16,64})\/?$/);
+    const m = new URL(req.url).pathname.match(/^\/([psula])\/([A-Za-z0-9_-]{16,64})\/?$/);
     if (!m) return json({ ok: true, app: "Carga Relógio" });
     const stub = env.SESSION.get(env.SESSION.idFromName(m[2]));
     const x = new URL(req.url).searchParams.get("x");
@@ -47,18 +49,20 @@ export class Session extends DurableObject {
     }
     if (kind === "p") return json({ plan, marks });
 
-    if (kind === "l") {
+    let autoNext = null;
+    if (kind === "l" || kind === "a") {
       if (!plan) return json({ lista: [NO_PLAN] });
       const opts = options(plan, marks);
-      // Exercício já começado e com séries pendentes: a lista tem só ele. Com um item só,
-      // o "Escolher na Lista" do atalho segue sem perguntar. A lista completa volta quando o exercício acaba.
       const sug = suggest(plan, marks);
-      if (sug && sug.inProgress && opts.length) return json({ lista: [opts[0].label] });
-      return json({ lista: opts.length ? [...opts.map(o => o.label), UNDO] : [DONE, UNDO] });
+      // /a: exercício já começado e com séries pendentes -> marca direto, sem lista
+      if (kind === "a" && sug && sug.inProgress) autoNext = sug;
+      // /l (atalho antigo): no meio do exercício a lista tem só ele
+      else if (kind === "l" && sug && sug.inProgress && opts.length) return json({ lista: [opts[0].label] });
+      else return json({ lista: opts.length ? [...opts.map(o => o.label), UNDO] : [DONE, UNDO] });
     }
     if (!plan) return json({ descanso: 0, msg: "Nenhum treino em andamento. Inicie o treino no celular." });
 
-    const choice = (pick || "").trim();
+    const choice = autoNext ? "" : (pick || "").trim();
     // "?x=" veio vazio: o atalho não colou a escolha no endereço. Não marca nada (senão marcaria a série errada).
     if (kind === "s" && pick !== null && !choice)
       return json({ descanso: 0, msg: "⚠ O relógio não enviou o exercício escolhido. No atalho, confira a variável no fim do endereço B (?x=)." });
@@ -74,8 +78,9 @@ export class Session extends DurableObject {
     }
 
     // kind === "s": próxima série pendente, na ordem do treino (supersérie alterna entre os exercícios)
-    let next;
-    if (choice) {
+    let next = autoNext;
+    if (next) {}
+    else if (choice) {
       next = options(plan, marks).find(o => o.label === choice || o.label === "▶ " + choice || o.it.name === choice.replace(/^▶ /, "").replace(/ \(\d+\/\d+\)$/, ""));
       if (!next) return json({ descanso: 0, msg: "Esse exercício já foi concluído ou saiu do treino. Toque de novo." });
     } else next = suggest(plan, marks);

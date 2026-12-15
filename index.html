@@ -1102,27 +1102,27 @@ A.watchSheet = () => {
         <button class="btn soft" style="margin-top:8px" data-a="watchLink">Conectar com esse atalho</button></div>`);
     return;
   }
-  const l=`${WATCH_API}/l/${w.token}`, s=`${WATCH_API}/s/${w.token}?x=`;
+  const l=`${WATCH_API}/a/${w.token}`, s=`${WATCH_API}/s/${w.token}?x=`;
   const step=(n,t)=>`<div class="row" style="align-items:flex-start;margin:10px 0"><b style="flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:13px">${n}</b><div class="grow small" style="line-height:1.5">${t}</div></div>`;
-  openSheet(`<h3>Apple Watch</h3><p class="lead">No relógio, “Série feita” mostra a lista dos exercícios que ainda têm séries. O próximo sugerido vem no topo (▶), mas você pode tocar em qualquer um, na ordem que fizer na academia.</p>
+  openSheet(`<h3>Apple Watch</h3><p class="lead">Na 1ª série de cada exercício, “Série feita” mostra a lista para você escolher o exercício, em qualquer ordem. Nas séries seguintes do mesmo exercício, ele marca direto e começa o descanso, sem perguntar.</p>
     <p class="small muted" style="line-height:1.5">Os dois endereços abaixo são secretos, não compartilhe.</p>
-    <label class="field"><span>Endereço A (lista)</span><input id="wUrl" readonly value="${esc(l)}"></label>
+    <label class="field"><span>Endereço A</span><input id="wUrl" readonly value="${esc(l)}"></label>
     <button class="btn soft sm" data-a="copyUrl" data-v="${esc(l)}">Copiar endereço A</button>
     <label class="field"><span>Endereço B (série)</span><input readonly value="${esc(s)}"></label>
     <button class="btn soft sm" data-a="copyUrl" data-v="${esc(s)}">Copiar endereço B</button>
     <div class="h2" style="font-size:16px">Montar o atalho “Série feita”</div>
-    ${step(1,"No app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Série feita</b>. (Se já tem o atalho, abra ele e apague as ações antigas.)")}
+    ${step(1,"No app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Série feita</b>.")}
     ${step(2,"<b>Obter Conteúdo do URL</b> → cole o <b>endereço A</b>.")}
     ${step(3,"<b>Obter Valor do Dicionário</b> → chave <b>lista</b>.")}
-    ${step(4,"<b>Escolher na Lista</b> → deve usar o <i>Valor do Dicionário</i> de cima.")}
-    ${step(5,"<b>Codificar URL</b> → deve usar o <i>Item Escolhido</i>.")}
-    ${step(6,"<b>Obter Conteúdo do URL</b> → cole o <b>endereço B</b> (termina em <b>?x=</b>) e, logo depois dele, sem espaço, insira a variável <b>Texto Codificado em URL</b>.")}
-    ${step(7,"<b>Obter Valor do Dicionário</b> → chave <b>msg</b>. Depois <b>Mostrar Notificação</b> com esse valor.")}
-    ${step(8,"Outro <b>Obter Valor do Dicionário</b> → chave <b>descanso</b>, e no dicionário escolha o <i>Conteúdo do URL</i> do passo 6 (o segundo).")}
-    ${step(9,"<b>Iniciar Timer</b> → no lugar do número, a variável <i>Valor do Dicionário</i> do passo 8. Unidade: <b>segundos</b>.")}
+    ${step(4,"<b>Se</b> → condição: <i>Valor do Dicionário</i> <b>tem qualquer valor</b>. O app cria o bloco <b>Se / Senão / Fim do Se</b>.")}
+    ${step(5,"Entre <b>Se</b> e <b>Senão</b>: <b>Escolher na Lista</b> (Valor do Dicionário) → <b>Codificar URL</b> (Item Escolhido) → <b>Obter Conteúdo do URL</b> com o <b>endereço B</b> e, colada no fim, a variável <b>Texto do URL Codificado</b>.")}
+    ${step(6,"Entre <b>Senão</b> e <b>Fim do Se</b>: <b>Obter Dicionário</b> da entrada → escolha o <i>Conteúdos do URL</i> do passo 2 (o primeiro).")}
+    ${step(7,"Depois do <b>Fim do Se</b>: <b>Obter Valor do Dicionário</b> → chave <b>msg</b>, no dicionário <b>Resultado do Se</b>. Depois <b>Mostrar Notificação</b> com esse valor.")}
+    ${step(8,"Outro <b>Obter Valor do Dicionário</b> → chave <b>descanso</b>, também no <b>Resultado do Se</b>.")}
+    ${step(9,"<b>Iniciar Timer</b> → no lugar do número, o <i>Valor do Dicionário</i> do passo 8. Unidade: <b>segundos</b>.")}
     ${step(10,"<b>Abrir App</b> → <b>Relógio</b>, para o relógio mostrar a contagem regressiva.")}
     ${step(11,"Nos detalhes do atalho (ⓘ), ative <b>Mostrar no Apple Watch</b> e coloque a complicação <b>Atalhos → Série feita</b> no mostrador.")}
-    <div class="small muted" style="margin:6px 0 12px;line-height:1.5">No fim da lista há <b>↩ Desfazer última série</b>, para corrigir um toque errado. Se ainda houver um timer rodando, o relógio pode mostrar “Não foi possível executar Iniciar Timer”, mas a série é registrada mesmo assim. As séries marcadas pelo relógio aparecem no celular quando você abrir o Carga.</div>
+    <div class="small muted" style="margin:6px 0 12px;line-height:1.5">Quando a lista aparece, no fim dela há <b>↩ Desfazer última série</b>. No meio de um exercício, corrija pelo celular. Se ainda houver um timer rodando, o relógio pode mostrar “Não foi possível executar Iniciar Timer”, mas a série é registrada mesmo assim. As séries marcadas pelo relógio aparecem no celular quando você abrir o Carga.</div>
     <button class="btn soft" data-a="watchTest">Testar conexão</button>
     <div class="card" style="background:var(--card2);margin-top:12px"><b>Já tem o atalho “Série feita”?</b>
         <div class="small muted" style="margin:6px 0 8px;line-height:1.5">Se o app mudou de endereço ou foi reinstalado, não precisa refazer o atalho. Abra o atalho no app Atalhos, toque no endereço da ação <i>Obter Conteúdo do URL</i>, copie e cole aqui:</div>
