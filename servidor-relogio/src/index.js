@@ -23,18 +23,41 @@ const json = (obj, status = 200) =>
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const m = new URL(req.url).pathname.match(/^\/([psula])\/([A-Za-z0-9_-]{16,64})\/?$/);
+    const m = new URL(req.url).pathname.match(/^\/([psulad])\/([A-Za-z0-9_-]{16,64})\/?$/);
     if (!m) return json({ ok: true, app: "Carga Relógio" });
-    const stub = env.SESSION.get(env.SESSION.idFromName(m[2]));
+    // "v2:" = sessões novas (as antigas ficaram presas em código velho); o celular reenvia o treino sozinho
+    const id = env.SESSION.idFromName("v2:" + m[2]);
     const x = new URL(req.url).searchParams.get("x");
-    return stub.handle(m[1], req.method, req.method === "PUT" ? await req.text() : null, x);
+    const body = req.method === "PUT" ? await req.text() : null, ua = req.headers.get("user-agent") || "";
+    const call = () => env.SESSION.get(id).handle(m[1], req.method, body, x, ua, CODE);
+    try { return await call(); }
+    catch (e) { if (String(e && e.message || e).includes("code-update")) return await call(); throw e; }
   },
 };
+
+// Versão do código. TROQUE a cada mudança no servidor: a sessão que estiver aberta (o celular consulta
+// a cada 4 s e a mantém viva) percebe a diferença, reinicia e passa a rodar o código novo no mesmo toque.
+const CODE = "2026-12-15c";
 
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export class Session extends DurableObject {
-  async handle(kind, method, body, pick) {
+  // registro dos últimos toques do relógio (diagnóstico): GET /d/<token>
+  async handle(kind, method, body, pick, ua, code) {
+    // sessão rodando código antigo: reinicia; o Worker repete o pedido já na versão nova
+    if (code && code !== CODE) this.ctx.abort("code-update");
+    if (kind === "d") return json({ log: (await this.ctx.storage.get("log")) || [] });
+    const res = await this.work(kind, method, body, pick);
+    if (kind !== "p") {
+      const log = (await this.ctx.storage.get("log")) || [];
+      let out = ""; try { out = JSON.stringify(await res.clone().json()).slice(0, 300); } catch {}
+      log.push({ at: new Date().toISOString(), k: kind, x: pick, ua: (ua || "").slice(0, 80), out });
+      await this.ctx.storage.put("log", log.slice(-30));
+    }
+    return res;
+  }
+
+  async work(kind, method, body, pick) {
     let plan = (await this.ctx.storage.get("plan")) || null;
     let marks = (await this.ctx.storage.get("marks")) || [];
     // último exercício marcado pelo relógio: fica guardado mesmo depois que o celular incorpora a série
